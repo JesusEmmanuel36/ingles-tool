@@ -29,13 +29,37 @@ updateGuide();
 const headers = () => ({'Content-Type':'application/json','X-App-Password':password});
 function feedback(message, error = false) { $('feedback').replaceChildren(); if(message) { const p = document.createElement('p'); p.className = `feedback${error ? ' error' : ''}`; p.textContent = message; $('feedback').append(p); } }
 function node(tag, text, className) { const n = document.createElement(tag); if(text) n.textContent = text; if(className) n.className = className; return n; }
-async function status() {
-  if (!navigator.onLine) { $('connection').textContent = 'Sin conexión · historial disponible'; return; }
-  try { const r = await fetch('/api/status',{headers:headers(),cache:'no-store'}); const d = await r.json(); if(!r.ok) { if(r.status === 401) { $('settings').hidden = false; $('settings-toggle').setAttribute('aria-expanded','true'); } throw new Error(d.error); } $('connection').textContent = d.configured ? d.limit === null ? 'Conectado · listo' : `${d.used}/${d.limit} consultas · listo` : 'Configura OPENAI_API_KEY en el servidor'; }
-  catch(e) { $('connection').textContent = e.message || 'Servidor no disponible'; }
+async function status(showFeedback = false) {
+  const display = (message, error = false) => {
+    $('connection').textContent = message;
+    if(showFeedback) { $('auth-feedback').textContent = message; $('auth-feedback').className = `feedback${error ? ' error' : ''}`; }
+  };
+  if (!navigator.onLine) { display('Sin conexión · historial disponible',true); return; }
+  try {
+    const r = await fetch('/api/status',{headers:headers(),cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!r.headers.get('content-type')?.includes('application/json')) throw new Error('El servidor no respondió correctamente. Revisa el despliegue en Vercel.');
+    const d = await r.json();
+    if(!r.ok) {
+      if(r.status === 401) { $('settings').hidden = false; $('settings-toggle').setAttribute('aria-expanded','true'); }
+      throw new Error(r.status === 401 ? 'Contraseña incorrecta. Escribe el mismo valor que APP_PASSWORD en Vercel.' : d.error || 'No se pudo conectar.');
+    }
+    if(!d.configured) { display('Contraseña aceptada. Falta configurar OPENAI_API_KEY en el servidor y volver a desplegar.',true); return; }
+    display(showFeedback ? 'Conexión lista. Ya puedes tomar una foto y resolver.' : d.limit === null ? 'Conectado · listo' : `${d.used}/${d.limit} consultas · listo`);
+    return true;
+  } catch(e) { display(e.name === 'TimeoutError' ? 'El servidor tardó demasiado. Intenta conectar otra vez.' : e.message || 'Servidor no disponible',true); }
 }
 $('settings-toggle').onclick = () => { $('settings').hidden = !$('settings').hidden; $('settings-toggle').setAttribute('aria-expanded',String(!$('settings').hidden)); };
-$('save-password').onclick = () => { password = $('password').value; try { sessionStorage.setItem('english-lens-password',password); } catch {} status(); };
+$('save-password').onclick = async () => {
+  const button = $('save-password'); if(button.disabled) return;
+  password = $('password').value;
+  button.disabled = true; button.textContent = 'Conectando…';
+  $('auth-feedback').textContent = 'Comprobando acceso…'; $('auth-feedback').className = 'feedback';
+  try {
+    const connected = await status(true);
+    if(connected) { try { sessionStorage.setItem('english-lens-password',password); } catch {} }
+  } finally { button.disabled = false; button.textContent = 'Conectar'; }
+};
+$('password').addEventListener('keydown',event => { if(event.key === 'Enter') $('save-password').click(); });
 function tab(which) {
   $('composer').hidden = which !== 'new'; $('history').hidden = which !== 'history';
   for (const name of ['new','history']) { $(`${name}-tab`).classList.toggle('active',name === which); $(`${name}-tab`).setAttribute('aria-selected',String(name === which)); }
