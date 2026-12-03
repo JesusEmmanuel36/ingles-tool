@@ -31,7 +31,7 @@ test('sends image and reasoning, returns structured answers and enforces limit',
  let calls=0;
  await run({env:{OPENAI_API_KEY:'secret',MAX_REQUESTS:'1'},fetchImpl:async(url,options)=>{
   calls++; assert.equal(url,'https://api.openai.com/v1/responses'); const body=JSON.parse(options.body);
-  assert.equal(body.store,false); assert.equal(body.reasoning.effort,'high'); assert.equal(body.input[0].content[1].image_url,image);
+  assert.equal(body.store,false); assert.equal(body.reasoning.effort,'high'); assert.equal(body.input[0].content.find(item => item.type === 'input_image').image_url,image);
   return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({questions:[{number:'1',question:'Past of go?',answer:'went',explanation:'Pasado irregular.',needs_more_info:false,missing_info:''}],note:''})}]}],usage:{total_tokens:100}});
  }},async base=>{
   const r=await fetch(base+'/api/solve',post({text:'Resolve',images:[image]})); assert.equal(r.status,200);
@@ -89,4 +89,18 @@ test('guide is sent as reference and guide citations must exist literally',async
    const r=await fetch(base+'/api/solve',post({text:'Past of go?',images:[],guide:'Go becomes went.'})); assert.equal(r.status,status);
   });
  }
+});
+
+test('included public speaking guide is used automatically when no custom guide is sent',async()=>{
+ let called=false;
+ await run({env:{OPENAI_API_KEY:'secret'},fetchImpl:async(url,options)=>{
+  called=true; const body=JSON.parse(options.body);
+  assert.match(body.input[0].content[0].text,/CHAPTER 17 – Methods of Persuasion/);
+  assert.match(body.input[0].content[0].text,/Initial Credibility/);
+  return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({questions:[{number:'1',question:'What is logos?',answer:'Logic and evidence',explanation:'La guía define logos como lógica y evidencia.',needs_more_info:false,missing_info:'',source:'guide',guide_quote:'Logic and evidence'}],note:''})}]}]});
+ }},async base=>{
+  const r=await fetch(base+'/api/solve',post({text:'What is logos?',images:[],guide:''}));
+  assert.equal(r.status,200); assert.equal((await r.json()).questions[0].source,'guide'); assert.equal(called,true);
+  assert.equal((await fetch(base+'/data/default-guide.mjs')).status,404);
+ });
 });

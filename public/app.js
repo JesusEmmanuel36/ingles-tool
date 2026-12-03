@@ -9,12 +9,12 @@ const GUIDE_KEY = 'english-lens-guide-v1';
 try { $('guide').value = localStorage.getItem(GUIDE_KEY) || ''; } catch {}
 function updateGuide() {
   const content = $('guide').value;
-  $('guide-status').textContent = content.trim() ? `Activa · ${content.length.toLocaleString('es-MX')} caracteres` : 'Sin guía';
+  $('guide-status').textContent = content.trim() ? `Activa · ${content.length.toLocaleString('es-MX')} caracteres` : 'Activa · guía de Public Speaking incluida';
   try { if(content) localStorage.setItem(GUIDE_KEY,content); else localStorage.removeItem(GUIDE_KEY); }
   catch { feedback('La guía se usará en esta pestaña, pero no se pudo guardar en el dispositivo.',true); }
 }
 $('guide').oninput = updateGuide;
-$('clear-guide').onclick = () => { if(confirm('¿Quitar la guía guardada?')) { $('guide').value = ''; updateGuide(); } };
+$('clear-guide').onclick = () => { if(confirm('¿Quitar la guía personalizada y volver a usar la guía de Public Speaking incluida?')) { $('guide').value = ''; updateGuide(); } };
 $('guide-file').onchange = async event => {
   const file = event.target.files[0]; event.target.value = ''; if(!file) return;
   try {

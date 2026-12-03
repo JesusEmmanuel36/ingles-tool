@@ -81,3 +81,7 @@ En Resolver, abre **Guía de referencia**. Pega el contenido o carga un archivo 
 La guía completa se envía como referencia con cada consulta. El modelo recibe la instrucción de analizarla primero, usarla cuando respalde la respuesta y usar sus conocimientos cuando no encuentre respaldo suficiente. Cada pregunta indica su fuente. Las respuestas basadas en la guía incluyen un fragmento literal que el servidor verifica contra el texto enviado. La existencia literal de la cita no garantiza que su interpretación sea correcta: verifica también su relevancia. Si no se puede verificar la cita, se informa del error sin reintentar automáticamente.
 
 El contenido de la guía aumenta los tokens de entrada y puede incrementar el costo y la latencia. La guía y las fotos deben caber juntas en el límite de 4 MB. No se incluye la guía completa en los registros del historial, pero sí las citas que acompañan las respuestas.
+
+### Guía de Public Speaking incluida
+
+La guía facilitada por el usuario está integrada en `data/default-guide.mjs`, fuera de los archivos públicos. Contiene los capítulos 1, 2, 4, 5, 6, 7 y 17. El servidor la usa automáticamente cuando no se envía una guía personalizada; funciona en local y en Vercel sin configuración adicional. Una guía escrita o cargada en la interfaz reemplaza la incluida para esa consulta. **Usar guía incluida** elimina esa personalización. El archivo forma parte del código del repositorio, aunque no se sirve por una ruta pública de la app.

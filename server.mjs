@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { defaultGuide } from './data/default-guide.mjs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
@@ -62,6 +63,7 @@ export function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
         }
       } catch { return json(res,400,{error:'Solicitud inválida.'}); }
       if (!validateInput(body)) return json(res,400,{error:'Agrega texto o hasta 6 imágenes JPG, PNG o WebP.'});
+      body.guide = body.guide?.trim() || defaultGuide;
       // Recheck after reading the body: another request may have acquired the slot.
       if (busy || used >= limit) return json(res,429,{error:'Consulta en curso o límite alcanzado.'});
       busy = true; used++;
