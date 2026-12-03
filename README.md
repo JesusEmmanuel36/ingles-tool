@@ -73,3 +73,11 @@ Las imágenes se envían a OpenAI; no se guardan en disco en el servidor. La sol
 ## Verificación
 
 `npm test` prueba validación de imágenes, autenticación, protección de archivos, límite de solicitudes y el flujo de resolución con OpenAI simulado. Una consulta real requiere tu key y genera consumo.
+
+## Guía de referencia
+
+En Resolver, abre **Guía de referencia**. Pega el contenido o carga un archivo `.txt`/`.md` (hasta 60,000 caracteres). Se guarda solo en ese navegador, por separado del historial; puedes quitarla con **Quitar guía**. Los PDF, Word y fotos de una guía deben convertirse a texto antes de cargarlos en este apartado.
+
+La guía completa se envía como referencia con cada consulta. El modelo recibe la instrucción de analizarla primero, usarla cuando respalde la respuesta y usar sus conocimientos cuando no encuentre respaldo suficiente. Cada pregunta indica su fuente. Las respuestas basadas en la guía incluyen un fragmento literal que el servidor verifica contra el texto enviado. La existencia literal de la cita no garantiza que su interpretación sea correcta: verifica también su relevancia. Si no se puede verificar la cita, se informa del error sin reintentar automáticamente.
+
+El contenido de la guía aumenta los tokens de entrada y puede incrementar el costo y la latencia. La guía y las fotos deben caber juntas en el límite de 4 MB. No se incluye la guía completa en los registros del historial, pero sí las citas que acompañan las respuestas.

@@ -72,3 +72,21 @@ test('Vercel parsed body is supported without reading the request stream',async(
  const res={setHeader(){},writeHead(code){this.status=code;},end(body){result=JSON.parse(body);}};
  await handler(req,res); assert.equal(res.status,200); assert.equal(result.note,'No questions');
 });
+
+test('guide content is validated',()=>{
+ assert.ok(validateInput({text:'question',images:[],guide:'My guide'}));
+ assert.equal(validateInput({text:'question',images:[],guide:12}),false);
+ assert.equal(validateInput({text:'question',images:[],guide:'x'.repeat(60001)}),false);
+});
+test('guide is sent as reference and guide citations must exist literally',async()=>{
+ for(const [quote,status] of [['Go becomes went.',200],['Invented quote.',502],['',502]]) {
+  await run({env:{OPENAI_API_KEY:'secret'},fetchImpl:async(url,options)=>{
+   const body=JSON.parse(options.body);
+   assert.match(body.input[0].content[0].text,/Go becomes went\./);
+   assert.match(body.instructions,/source=model/);
+   return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({questions:[{number:'1',question:'Past of go?',answer:'went',explanation:'Pasado irregular.',needs_more_info:false,missing_info:'',source:'guide',guide_quote:quote}],note:''})}]}]});
+  }},async base=>{
+   const r=await fetch(base+'/api/solve',post({text:'Past of go?',images:[],guide:'Go becomes went.'})); assert.equal(r.status,status);
+  });
+ }
+});

@@ -5,6 +5,27 @@ try { const stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); if (
 let password = '';
 try { password = sessionStorage.getItem('english-lens-password') || ''; } catch {}
 $('password').value = password;
+const GUIDE_KEY = 'english-lens-guide-v1';
+try { $('guide').value = localStorage.getItem(GUIDE_KEY) || ''; } catch {}
+function updateGuide() {
+  const content = $('guide').value;
+  $('guide-status').textContent = content.trim() ? `Activa · ${content.length.toLocaleString('es-MX')} caracteres` : 'Sin guía';
+  try { if(content) localStorage.setItem(GUIDE_KEY,content); else localStorage.removeItem(GUIDE_KEY); }
+  catch { feedback('La guía se usará en esta pestaña, pero no se pudo guardar en el dispositivo.',true); }
+}
+$('guide').oninput = updateGuide;
+$('clear-guide').onclick = () => { if(confirm('¿Quitar la guía guardada?')) { $('guide').value = ''; updateGuide(); } };
+$('guide-file').onchange = async event => {
+  const file = event.target.files[0]; event.target.value = ''; if(!file) return;
+  try {
+    if(file.size > 240000) throw new Error('La guía es demasiado grande. Máximo 60,000 caracteres.');
+    const text = await file.text();
+    if(text.length > 60000) throw new Error('La guía supera 60,000 caracteres. Divídela o pega las secciones relevantes.');
+    if(text.includes('\0') || text.startsWith('%PDF')) throw new Error('Carga un archivo de texto TXT o Markdown, o pega el contenido de tu guía.');
+    $('guide').value = text; updateGuide();
+  } catch(e) { feedback(e.message,true); }
+};
+updateGuide();
 const headers = () => ({'Content-Type':'application/json','X-App-Password':password});
 function feedback(message, error = false) { $('feedback').replaceChildren(); if(message) { const p = document.createElement('p'); p.className = `feedback${error ? ' error' : ''}`; p.textContent = message; $('feedback').append(p); } }
 function node(tag, text, className) { const n = document.createElement(tag); if(text) n.textContent = text; if(className) n.className = className; return n; }
@@ -54,6 +75,8 @@ function renderResult(result) {
   $('results').append(node('h2','Respuesta'));
   for(const q of result.questions) {
     const card = node('article',null,'result-card'); card.append(node('span',q.number ? `PREGUNTA ${q.number}` : 'PREGUNTA','badge'),node('h3',q.question));
+    if(q.source) card.append(node('p',q.source === 'guide' ? 'Basada en tu guía' : q.source === 'model' ? 'Respuesta del modelo · Sin respaldo suficiente en la guía' : 'Falta contexto','source-label'));
+    if(q.source === 'guide' && q.guide_quote) card.append(node('blockquote',q.guide_quote,'guide-quote'));
     if(q.needs_more_info) { card.append(node('p','Falta información','answer'),node('p',q.missing_info,'explanation')); }
     else { card.append(node('p',q.answer,'answer'),node('p',q.explanation,'explanation')); }
     $('results').append(card);
@@ -80,9 +103,9 @@ $('solve').onclick = async () => {
   if(busy || preparing) return;
   const text = $('question').value.trim(); if(!text && !photos.length) return feedback('Agrega una foto o escribe tu pregunta.',true);
   if(!navigator.onLine) return feedback('Necesitas conexión a internet para resolver. Puedes consultar el historial sin conexión.',true);
-  const payload = JSON.stringify({text,images:photos});
+  const payload = JSON.stringify({text,images:photos,guide:$('guide').value.trim()});
   if(new Blob([payload]).size > 4_000_000) return feedback('Las fotos superan 4 MB en conjunto. Envía menos fotos o recórtalas para conservar el texto legible.',true);
-  busy=true; updateButtons(); renderPhotos(); $('question').disabled=true;
+  busy=true; updateButtons(); renderPhotos(); $('question').disabled=true; $('guide').disabled=true; $('guide-file').disabled=true; $('clear-guide').disabled=true;
   $('solve').textContent='Analizando tu pregunta…'; feedback('Leyendo y revisando las opciones. El razonamiento puede tardar unos minutos.');
   try {
     const r = await fetch('/api/solve',{method:'POST',headers:headers(),body:payload});
@@ -92,7 +115,7 @@ $('solve').onclick = async () => {
     const result = await r.json(); if(!r.ok) throw new Error(result.error || 'No se pudo resolver.');
     feedback('Respuesta lista.'); renderResult(result); saveHistory(result); $('results').scrollIntoView({behavior:'smooth',block:'start'});
   } catch(e) { feedback(e.message || 'No se pudo conectar con el servidor.',true); }
-  finally { busy=false; updateButtons(); renderPhotos(); $('question').disabled=false; $('solve').textContent='Resolver pregunta ✦'; status(); }
+  finally { busy=false; updateButtons(); renderPhotos(); $('question').disabled=false; $('guide').disabled=false; $('guide-file').disabled=false; $('clear-guide').disabled=false; $('solve').textContent='Resolver pregunta ✦'; status(); }
 };
 window.addEventListener('online',status); window.addEventListener('offline',status);
 renderHistory(); status();
