@@ -104,3 +104,17 @@ test('included public speaking guide is used automatically when no custom guide 
   assert.equal((await fetch(base+'/data/default-guide.mjs')).status,404);
  });
 });
+
+test('invalid key characters are caught before calling OpenAI',async()=>{
+ await run({env:{OPENAI_API_KEY:'sk-invalid\u200b'},fetchImpl:async()=>{throw new Error('must not call');}},async base=>{
+  const r=await fetch(base+'/api/solve',post({text:'question',images:[]}));
+  assert.equal(r.status,503); assert.equal((await r.json()).code,'INVALID_API_KEY_FORMAT');
+ });
+});
+test('distinguishes server network failures from malformed model responses',async()=>{
+ for(const [fetchImpl,code] of [[async()=>{throw new TypeError('fetch failed');},'UPSTREAM_CONNECTION'],[async()=>Response.json({status:'completed',output:[]}), 'INVALID_MODEL_RESPONSE']]) {
+  await run({env:{OPENAI_API_KEY:'secret'},fetchImpl},async base=>{
+   const r=await fetch(base+'/api/solve',post({text:'question',images:[]})); assert.equal(r.status,502); assert.equal((await r.json()).code,code);
+  });
+ }
+});

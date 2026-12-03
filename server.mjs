@@ -67,10 +67,13 @@ export function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
       // Recheck after reading the body: another request may have acquired the slot.
       if (busy || used >= limit) return json(res,429,{error:'Consulta en curso o límite alcanzado.'});
       busy = true; used++;
+      let stage = 'request';
       try {
+        const apiKey = env.OPENAI_API_KEY.trim();
+        if (!apiKey || /[^\x21-\x7e]/.test(apiKey)) return json(res,503,{error:'OPENAI_API_KEY contiene espacios o caracteres inválidos. Vuelve a pegar solo la clave en Vercel, sin comillas, y haz Redeploy.',code:'INVALID_API_KEY_FORMAT'});
         const upstream = await fetchImpl('https://api.openai.com/v1/responses', {
           method:'POST', signal:AbortSignal.timeout(180000),
-          headers:{'Authorization':`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'},
+          headers:{'Authorization':`Bearer ${apiKey}`,'Content-Type':'application/json'},
           body:JSON.stringify({ model:env.OPENAI_MODEL || 'gpt-6.2-astra', store:false,
             reasoning:{effort:env.OPENAI_REASONING_EFFORT || 'high'},
             max_output_tokens:positive(env.MAX_OUTPUT_TOKENS,6000),
@@ -83,12 +86,14 @@ export function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
           const status = upstream.status;
           return json(res,502,{error: status === 401 ? 'La API key no es válida. Revísala en la configuración del servidor.' : status === 429 ? 'OpenAI rechazó la consulta por saldo o límite de uso. Revisa tu cuenta.' : status === 400 || status === 404 ? 'OpenAI rechazó el modelo o la configuración. Revisa OPENAI_MODEL y OPENAI_REASONING_EFFORT.' : 'OpenAI no está disponible. Inténtalo más tarde.'});
         }
+        stage = 'response_json';
         const data = await upstream.json();
         if (data.status !== 'completed') return json(res,502,{error:'El modelo no completó la respuesta. Prueba con menos preguntas o aumenta MAX_OUTPUT_TOKENS.'});
         const output = (data.output || []).flatMap(x => x.content || []);
         if (output.some(x => x.type === 'refusal')) return json(res,422,{error:'El modelo no pudo responder a esta solicitud.'});
+        stage = 'answer_json';
         const result = JSON.parse(output.filter(x => x.type === 'output_text').map(x => x.text).join(''));
-        if (!Array.isArray(result.questions)) throw new Error('invalid output');
+        if (!Array.isArray(result.questions) || result.questions.some(q => !q || typeof q !== 'object')) throw new Error('invalid output');
         for (const question of result.questions) {
           if (question.needs_more_info) { question.source = 'missing_info'; question.guide_quote = ''; }
           else if (question.source === 'guide' && (!question.guide_quote?.trim() || !body.guide?.includes(question.guide_quote))) {
@@ -97,7 +102,11 @@ export function createHandler({ env = process.env, fetchImpl = fetch } = {}) {
         }
         json(res,200,{...result,usage:data.usage,model:env.OPENAI_MODEL || 'gpt-6.2-astra',used:env.VERCEL ? null : used,limit:env.VERCEL ? null : limit});
       } catch (error) {
-        json(res,502,{error:error.name === 'TimeoutError' ? 'La consulta tardó demasiado. Puede haberse generado consumo; revisa tu cuenta antes de repetir.' : 'No se pudo completar la consulta. Revisa la conexión; si ya se envió, puede haber generado consumo.'});
+        const networkCode = error.cause?.code;
+        const code = error.name === 'TimeoutError' || error.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : stage === 'request' ? 'UPSTREAM_CONNECTION' : 'INVALID_MODEL_RESPONSE';
+        // Never log request contents, guide text, passwords, API keys or raw errors.
+        console.error(JSON.stringify({event:'solve_failed',code,stage,...(typeof networkCode === 'string' && /^[A-Z_]{1,50}$/.test(networkCode) ? {networkCode} : {})}));
+        json(res,502,{code,error:code === 'UPSTREAM_TIMEOUT' ? 'OpenAI tardó demasiado en responder al servidor. Puede haberse generado consumo; revisa tu cuenta antes de repetir.' : code === 'UPSTREAM_CONNECTION' ? 'El servidor no pudo conectar con OpenAI. Revisa los logs de la función en Vercel (UPSTREAM_CONNECTION) y la API key configurada allí. No es necesariamente la conexión de tu iPhone.' : 'OpenAI devolvió una respuesta con formato inesperado. Revisa los logs de Vercel (INVALID_MODEL_RESPONSE). Puede haberse generado consumo; no se reintentó automáticamente.'});
       } finally { busy = false; }
       return;
     }
